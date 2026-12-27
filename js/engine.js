@@ -175,6 +175,16 @@ window.Engine = (function engineFactory_() {
       st.sisaLimit = k.limit - st.terpakai;
       st.persen = k.limit > 0 ? st.terpakai / k.limit * 100 : 0;
     });
+    // Limit gabungan: kartu dalam satu grup berbagi limit dan sisa limit.
+    var grup = []; try { grup = JSON.parse(data.limitGabungan || '[]'); } catch (e) {}
+    grup.forEach(function (g) {
+      var ids = g.kartu.filter(function (id) { return statKartu[id]; });
+      var pakai = ids.reduce(function (n, id) { return n + statKartu[id].terpakai; }, 0);
+      ids.forEach(function (id) {
+        var st = statKartu[id];
+        st.grup = g; st.terpakaiGrup = pakai; st.sisaLimit = g.limit - pakai; st.persen = g.limit > 0 ? pakai / g.limit * 100 : 0;
+      });
+    });
     return { kartu: statKartu, tagihan: tagihan, cicilan: cicilan };
   }
 

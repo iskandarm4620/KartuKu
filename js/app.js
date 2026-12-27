@@ -33,7 +33,7 @@
   var WARNA = ['biru', 'navy', 'teal', 'graphite', 'plum'];
   var WARNA_HEX = { biru: '#2748D6', navy: '#2A2F5A', teal: '#0B7A63', graphite: '#3A3F4F', plum: '#6D3FD6' };
   var PALET = ['#2748D6', '#0A9F6F', '#F59E0B', '#8B5CF6', '#94A3B8', '#EC4899'];
-  var PENG0 = { nama: '', emailAktif: true, email: '', waAktif: false, waNomor: '', hariPengingat: [7, 3, 1], jamKirim: '08:00', materai: 10000, ambang: 5000000, formatTanggal: 'panjang' };
+  var PENG0 = { nama: '', emailAktif: true, email: '', waAktif: false, waNomor: '', hariPengingat: [7, 3, 1], jamKirim: '08:00', materai: 10000, ambang: 5000000, formatTanggal: 'panjang', limitGabungan: '[]' };
 
   // ── State ──
   var S = {
@@ -47,7 +47,7 @@
   function urutTrx() { S.data.transaksi.sort(function (a, b) { return a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : (String(a.dibuat) < String(b.dibuat) ? 1 : -1); }); }
   function recalc() {
     S.hari = hariLokal();
-    S.D = E.hitungSemua({ kartu: S.data.kartu, transaksi: S.data.transaksi, cicilan: S.data.cicilan, pembayaran: S.data.pembayaran }, S.hari);
+    S.D = E.hitungSemua({ kartu: S.data.kartu, transaksi: S.data.transaksi, cicilan: S.data.cicilan, pembayaran: S.data.pembayaran, limitGabungan: S.data.pengaturan.limitGabungan }, S.hari);
     S.gmap = {}; (S.data.gambar || []).forEach(function (g) { S.gmap[g.id] = g.data; });
     S.kmap = {}; S.data.kartu.forEach(function (k) { S.kmap[k.id] = k; });
   }
@@ -321,7 +321,7 @@
       '<div class="face-top">' + tile(k, 'on-face') + '<span class="face-digit">•••• ' + esc(k.digit) + '</span></div>' +
       '<div class="face-name">' + esc(k.nama) + '</div>' +
       '<div class="bar on-face" role="progressbar" aria-valuenow="' + Math.round(p) + '" aria-valuemin="0" aria-valuemax="100" aria-label="Pemakaian limit"><i style="width:' + p + '%"></i></div>' +
-      '<div class="face-foot"><div><span>Limit</span><b>' + rp(k.limit) + '</b></div><div class="r"><span>Sisa limit</span><b>' + rp(st.sisaLimit) + '</b></div></div></article>';
+      '<div class="face-foot"><div><span>' + (st.grup ? 'Limit gabungan' : 'Limit') + '</span><b>' + rp(st.grup ? st.grup.limit : k.limit) + '</b></div><div class="r"><span>Sisa limit</span><b>' + rp(st.sisaLimit) + '</b></div></div></article>';
   }
   function pillTagihan(b) {
     if (b.status === 'Berjalan') return '<span class="pill p-info">Berjalan</span>';
@@ -415,6 +415,15 @@
         '<div class="stat"><div class="cap">Tagihan bulan ini</div><div class="hero" style="font-size:24px;margin-top:10px">' + rp(totalBln) + '</div><div class="cap mt8">' + (bulanIni.length ? 'Terbayar ' + rp(bayarBln) : 'Tidak ada yang jatuh tempo') + '</div></div>' +
         '<div class="stat"><div class="row between"><span class="cap">Jatuh tempo terdekat</span>' + (dekat ? pillH(dekat) : '') + '</div>' +
         (dekat ? '<div class="h3 mt8 clamp">' + esc((S.kmap[dekat.kartuId] || {}).nama) + '</div><div class="cap">' + tgl(dekat.jatuhTempo) + '</div>' : '<div class="h3 mt8 pos">Semua lunas</div><div class="cap">Tidak ada tagihan tertunda</div>') + '</div></div></section>';
+      var jalan = aktif.map(function (k) {
+        return D.tagihan.filter(function (b) { return b.kartuId === k.id && !b.terbit; }).sort(function (a, b) { return a.periode < b.periode ? -1 : 1; })[0] || { kartuId: k.id, total: 0 };
+      });
+      h += '<section class="card c12" aria-label="Tagihan berjalan per kartu"><div class="card-h"><h2 class="h3">Tagihan Berjalan per Kartu</h2><b>' + rp(sum(jalan, function (b) { return b.total; })) + '</b></div>' +
+        jalan.map(function (b) {
+          var k = S.kmap[b.kartuId];
+          return '<button type="button" class="li click" data-act="' + (b.periode ? 'buka-tagihan' : 'buka-kartu') + '" data-id="' + k.id + '" data-p="' + (b.periode || '') + '">' + tile(k, 'sm') +
+            '<div class="grow"><div class="b clamp">' + esc(k.nama) + '</div><div class="cap">' + (b.periode ? E.labelPeriode(b.periode) + ' · jatuh tempo ' + tgl(b.jatuhTempo) : 'Belum ada tagihan berjalan') + '</div></div><b>' + rp(b.total) + '</b></button>';
+        }).join('') + '</section>';
       h += '<section class="card c4" aria-label="Tagihan jatuh tempo"><div class="card-h"><h2 class="h3">Tagihan Jatuh Tempo</h2><button class="link" data-act="buka-tagihan-semua">Semua</button></div>' +
         (belum.length ? belum.slice(0, 4).map(rowTagihan).join('') : emptyBox('check', 'Tidak ada tagihan tertunda', 'Semua tagihan terbit sudah lunas.')) + '</section>';
       h += '<section class="card c4" aria-label="Pemakaian per kartu"><div class="card-h"><h2 class="h3">Pemakaian per kartu</h2><span class="cap">' + E.labelPeriode(bln).replace(/^(\S+)\s/, function (m, a) { return a + ' '; }) + '</span></div>' +
@@ -453,7 +462,7 @@
       var st = stat(k.id), p = Math.max(0, Math.min(100, st.persen));
       return '<button type="button" class="card click" style="text-align:left;width:100%;' + (k.aktif ? '' : 'opacity:.62') + '" data-act="buka-kartu" data-id="' + k.id + '">' +
         '<div class="row">' + tile(k) + '<div class="grow"><div class="h3 clamp">' + esc(k.nama) + (k.aktif ? '' : ' <span class="pill p-line">Nonaktif</span>') + '</div><div class="cap">' + esc(k.bank) + ' · •••• ' + esc(k.digit) + '</div></div>' + ic('chev') + '</div>' +
-        '<div class="row between mt16"><div><div class="cap">Limit</div><div class="b">' + rp(k.limit) + '</div></div><div class="r"><div class="cap">Sisa limit</div><div class="b' + (st.sisaLimit < 0 || p >= 85 ? ' neg' : '') + '">' + rp(st.sisaLimit) + '</div></div></div>' +
+        '<div class="row between mt16"><div><div class="cap">' + (st.grup ? 'Limit gabungan' : 'Limit') + '</div><div class="b">' + rp(st.grup ? st.grup.limit : k.limit) + '</div></div><div class="r"><div class="cap">Sisa limit</div><div class="b' + (st.sisaLimit < 0 || p >= 85 ? ' neg' : '') + '">' + rp(st.sisaLimit) + '</div></div></div>' +
         '<div class="bar ' + barCls(p) + ' mt8"><i style="width:' + p + '%"></i></div>' +
         '<div class="row between cap mt8"><span>Statement tgl ' + k.tglStatement + ' · Jatuh tempo tgl ' + k.tglJatuhTempo + '</span><b class="' + (p >= 85 ? 'neg' : '') + '">' + Math.round(st.persen) + '%</b></div></button>';
     }).join('') + '</div>';
@@ -495,7 +504,7 @@
       }
       return '<div class="cols2"><div class="stack">' + face(k, true).replace('data-act="buka-kartu"', 'data-act="noop"') +
         '<div class="row" style="gap:12px"><div class="stat grow"><div class="cap">Tgl statement</div><div class="v">' + k.tglStatement + '</div></div><div class="stat grow"><div class="cap">Tgl jatuh tempo</div><div class="v">' + k.tglJatuhTempo + '</div></div><div class="stat grow"><div class="cap">Biaya tetap/bln</div><div class="v">' + rp(st.biayaTetap) + '</div></div></div>' +
-        '<div class="cap r">Pemakaian saat ini <b style="color:var(--ink)">' + Math.round(st.persen) + '%</b> · ' + rp(st.terpakai) + '</div>' +
+        '<div class="cap r">Pemakaian saat ini <b style="color:var(--ink)">' + Math.round(st.persen) + '%</b> · ' + rp(st.grup ? st.terpakaiGrup : st.terpakai) + '</div>' +
         '<button type="button" class="btn btn-g txt-danger" style="margin:0 auto" data-act="toggle-aktif" data-id="' + k.id + '">' + (k.aktif ? 'Nonaktifkan kartu' : 'Aktifkan kartu') + '</button></div>' +
         '<div class="stack"><div class="tabs" role="tablist">' + ['Tagihan', 'Transaksi', 'Cicilan'].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (detailTab === t) + '" class="' + (detailTab === t ? 'on' : '') + '" data-act="tab-detail" data-t="' + t + '">' + t + '</button>'; }).join('') + '</div>' + body + '</div></div>';
     }
@@ -548,7 +557,7 @@
     var pv = $('#kfPreview'); if (!pv) return;
     var tmp = Object.assign({}, kf, { nama: kf.nama || 'Nama kartu', digit: kf.digit || '0000' }), st = kf._baru ? { persen: 0, sisaLimit: kf.limit } : stat(kf.id);
     var p = Math.max(0, Math.min(100, st.persen));
-    pv.innerHTML = '<article class="face g-' + esc(kf.warna || 'biru') + '" aria-hidden="true"' + gayaFace(kf._gambar !== undefined ? kf._gambar : S.gmap['kartu:' + kf.id]) + '><div class="face-top">' + tile(tmp, 'on-face') + '<span class="face-digit">•••• ' + esc(tmp.digit) + '</span></div><div class="face-name">' + esc(tmp.nama) + '</div><div class="bar on-face"><i style="width:' + p + '%"></i></div><div class="face-foot"><div><span>Limit</span><b>' + rp(kf.limit) + '</b></div><div class="r"><span>Sisa limit</span><b>' + rp(st.sisaLimit) + '</b></div></div></article>';
+    pv.innerHTML = '<article class="face g-' + esc(kf.warna || 'biru') + '" aria-hidden="true"' + gayaFace(kf._gambar !== undefined ? kf._gambar : S.gmap['kartu:' + kf.id]) + '><div class="face-top">' + tile(tmp, 'on-face') + '<span class="face-digit">•••• ' + esc(tmp.digit) + '</span></div><div class="face-name">' + esc(tmp.nama) + '</div><div class="bar on-face"><i style="width:' + p + '%"></i></div><div class="face-foot"><div><span>Limit</span><b>' + rp(st.grup ? st.grup.limit : kf.limit) + '</b></div><div class="r"><span>Sisa limit</span><b>' + rp(st.sisaLimit) + '</b></div></div></article>';
     $('#kfTile').innerHTML = tile(tmp);
     $('#kfLogoTxt').textContent = kf.logo && kf.logo !== 'inisial' ? 'Logo ' + kf.logo : 'Inisial bank';
     var sd = kf.tglStatement, jd = kf.tglJatuhTempo;
@@ -1027,6 +1036,31 @@
     LS.set('tema', t); var gelap = t === 'gelap' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', gelap ? 'gelap' : 'terang');
   }
+  function ambilGrup() { try { return JSON.parse(S.data.pengaturan.limitGabungan || '[]'); } catch (e) { return []; } }
+  function daftarGrup() {
+    return ambilGrup().map(function (g, i) {
+      return '<button type="button" class="li click" data-act="grup-edit" data-i="' + i + '"><div class="grow"><div class="b">' + esc(g.nama) + '</div><div class="cap">' + esc(g.kartu.map(function (id) { return (S.kmap[id] || {}).nama; }).filter(Boolean).join(', ')) + '</div></div><b>' + rp(g.limit) + '</b></button>';
+    }).join('');
+  }
+  ACT['grup-edit'] = function (el) {
+    var i = +el.dataset.i, list = ambilGrup(), g = list[i] || { nama: '', limit: 0, kartu: [] };
+    var lain = []; list.forEach(function (x, j) { if (j !== i) lain = lain.concat(x.kartu); });
+    var s = bukaSheet({ title: 'Limit Gabungan', body:
+      '<div class="field"><label class="lbl" for="grNama">Nama</label><input class="inp" id="grNama" maxlength="40" value="' + esc(g.nama) + '" placeholder="Contoh: Gabungan BCA"></div>' +
+      '<div class="field"><label class="lbl" for="grLimit">Limit gabungan (Rp)</label><input class="inp" id="grLimit" inputmode="numeric" value="' + (g.limit || '') + '"></div>' +
+      '<div class="field"><span class="lbl">Kartu (minimal 2)</span>' + S.data.kartu.filter(function (k) { return lain.indexOf(k.id) < 0; }).map(function (k) {
+        return '<label class="li"><input type="checkbox" value="' + k.id + '"' + (g.kartu.indexOf(k.id) >= 0 ? ' checked' : '') + '><span class="grow">' + esc(k.nama) + '</span></label>';
+      }).join('') + '</div>',
+      footer: (i >= 0 ? '<button type="button" class="btn btn-g txt-danger" id="grHapus">Hapus gabungan</button>' : '') + '<button type="button" class="btn btn-p" id="grSimpan">Simpan</button>' });
+    function simpan() { simpanPeng({ limitGabungan: JSON.stringify(list) }); tutupSheet(sheets[sheets.length - 1]); $('#lgbList').innerHTML = daftarGrup(); toast('Limit gabungan disimpan.', 'ok'); }
+    $('#grSimpan', s.sh).onclick = function () {
+      var baru = { nama: $('#grNama', s.sh).value.trim(), limit: angka($('#grLimit', s.sh).value), kartu: $$('input[type=checkbox]:checked', s.sh).map(function (c) { return c.value; }) };
+      if (!baru.nama || !(baru.limit > 0) || baru.kartu.length < 2) { toast('Isi nama, limit, dan pilih minimal 2 kartu.', 'err'); return; }
+      if (i >= 0) list[i] = baru; else list.push(baru);
+      simpan();
+    };
+    var h = $('#grHapus', s.sh); if (h) h.onclick = function () { list.splice(i, 1); simpan(); };
+  };
   V.pengaturan = {
     tab: 'pengaturan', form: true, bar: { kind: 'sub', title: 'Pengaturan' },
     render: function () {
@@ -1034,6 +1068,7 @@
       var hari = [7, 5, 3, 1, 0], aktifWA = pg.waAktif;
       return '<div class="form-wrap stack" style="gap:16px">' +
         '<section class="card"><h2 class="h3 mb16">Tampilan</h2><div class="seg" role="group" aria-label="Tema">' + [['terang', 'Terang'], ['gelap', 'Gelap'], ['auto', 'Otomatis']].map(function (t) { return '<button type="button" class="' + (tema === t[0] ? 'on' : '') + '" data-act="tema" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></section>' +
+        '<section class="card"><h2 class="h3">Limit Gabungan</h2><p class="cap mt8 mb16">Untuk beberapa kartu yang berbagi satu limit.</p><div id="lgbList">' + daftarGrup() + '</div><button type="button" class="btn btn-s block" data-act="grup-edit" data-i="-1">Tambah limit gabungan</button></section>' +
         '<section class="card"><div class="row between"><div><h2 class="h3">Logo Kartu</h2><p class="cap mt8">Sesuaikan tampilan logo bank pada daftar kartu Anda.</p></div><span class="cat" style="width:48px;height:48px">' + ic('bank') + '</span></div><button class="btn btn-s block mt16" data-act="atur-logo">Atur logo kartu ' + ic('arrow', 'sm') + '</button></section>' +
         '<section class="card"><h2 class="h3">Pengingat Pembayaran</h2><p class="cap mt8 mb16">Atur notifikasi otomatis sebelum tanggal jatuh tempo.</p>' +
         '<div class="row"><span class="cat">' + ic('mail') + '</span><div class="grow"><div class="b">Email</div><div class="cap">Pengingat dikirim lewat Gmail Anda</div></div><button type="button" class="toggle" role="switch" aria-checked="' + !!pg.emailAktif + '" aria-label="Pengingat email" data-act="pg-tog" data-k="emailAktif"></button></div>' +
